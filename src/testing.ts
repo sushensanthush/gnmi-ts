@@ -58,10 +58,77 @@ export async function createFakeGnmiServer(): Promise<FakeGnmiServer> {
         ],
       });
     },
-    Subscribe: (call: grpc.ServerDuplexStream<unknown, unknown>) => {
-      call.emit("error", {
-        code: grpc.status.UNIMPLEMENTED,
-        message: "Subscribe is not implemented by the fake server yet",
+    Subscribe: (
+      call: grpc.ServerDuplexStream<
+        {
+          subscribe?: {
+            subscription?: Array<{
+              path?: unknown;
+              sample_interval?: string;
+            }>;
+          };
+        },
+        unknown
+      >,
+    ) => {
+      let timer: NodeJS.Timeout | undefined;
+      let sequence = 0;
+
+      const stop = (): void => {
+        if (timer !== undefined) clearInterval(timer);
+        timer = undefined;
+      };
+
+      call.on("data", (request) => {
+        const subscription = request.subscribe?.subscription?.[0];
+        const requestedPath = subscription?.path ?? { elem: [] };
+        const sampleIntervalMs = Math.max(
+          50,
+          Math.min(
+            5_000,
+            Number(BigInt(subscription?.sample_interval ?? "1000000000") / 1_000_000n),
+          ),
+        );
+
+        const sendUpdate = (): void => {
+          sequence += 1;
+          call.write({
+            update: {
+              timestamp: String(BigInt(Date.now()) * 1_000_000n),
+              update: [
+                {
+                  path: requestedPath,
+                  val: {
+                    json_ietf_val: Buffer.from(
+                      JSON.stringify({
+                        "openconfig-interfaces:state": {
+                          name: "eth0",
+                          oper_status: "UP",
+                          counters: {
+                            in_octets: String(123_456 + sequence * 1_000),
+                            out_octets: String(654_321 + sequence * 2_000),
+                          },
+                        },
+                      }),
+                    ),
+                  },
+                },
+              ],
+            },
+          });
+        };
+
+        sendUpdate();
+        call.write({ sync_response: true });
+        stop();
+        timer = setInterval(sendUpdate, sampleIntervalMs);
+      });
+
+      call.on("cancelled", stop);
+      call.on("error", stop);
+      call.on("end", () => {
+        // Keep streaming after the client half-closes its request side.
+        // The interval is cleared when the client cancels the call.
       });
     },
   });

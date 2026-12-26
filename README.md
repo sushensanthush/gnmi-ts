@@ -2,7 +2,7 @@
 
 A modern TypeScript gNMI client for Node.js streaming network telemetry.
 
-> Status: early development. Capabilities and Get work against the included fake gNMI server. Subscribe streaming is next.
+> Status: early development. Capabilities, Get and Subscribe streaming work against the included fake gNMI server.
 
 ## Why
 
@@ -47,12 +47,34 @@ try {
 
 TLS is used by default. Set `insecure: true` only for local labs and tests.
 
+## Subscribe to streaming telemetry
+
+```ts
+for await (const event of client.subscribe({
+  paths: ["/interfaces/interface[name=eth0]/state/counters"],
+  mode: "SAMPLE",
+  sampleIntervalMs: 5_000,
+  encoding: "JSON_IETF",
+})) {
+  if (event.type === "sync") {
+    console.log("Initial state received");
+  } else if (event.type === "update") {
+    console.log(event.path, event.value);
+  } else {
+    console.log("Deleted", event.path);
+  }
+}
+```
+
+Breaking out of the loop cancels the subscription. An `AbortSignal` can also be passed as `signal`.
+
 ## Fake server demo
 
 The testing entry point includes a fake gNMI server, so the client can be tried without a router.
 
 ```bash
 npm run demo:fake
+npm run demo:subscribe
 ```
 
 ## Path parsing
@@ -74,7 +96,7 @@ console.log(formatGnmiPath(path));
 - [x] Capabilities RPC
 - [x] Get RPC with JSON and JSON_IETF decoding
 - [x] Fake gNMI server for tests and demos
-- [ ] Subscribe RPC with async iterator API
+- [x] Subscribe RPC with async iterator API
 - [ ] Reconnect with backoff
 - [ ] Set RPC after read-only support is stable
 
@@ -86,6 +108,7 @@ npm test
 npm run typecheck
 npm run build
 npm run demo:fake
+npm run demo:subscribe
 ```
 
 ## Licence

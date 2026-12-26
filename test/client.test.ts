@@ -48,4 +48,24 @@ describe("GnmiClient with fake server", () => {
     });
     expect(result.updates[0]?.timestamp).toBeInstanceOf(Date);
   });
+
+  it("streams subscribe updates and sync", async () => {
+    const events = [];
+
+    for await (const event of client.subscribe({
+      paths: ["/interfaces/interface[name=eth0]/state/counters"],
+      mode: "SAMPLE",
+      sampleIntervalMs: 50,
+      encoding: "JSON_IETF",
+    })) {
+      events.push(event);
+      const updates = events.filter((item) => item.type === "update").length;
+      const synced = events.some((item) => item.type === "sync");
+      if (synced && updates >= 3) break;
+    }
+
+    expect(events[0]?.type).toBe("update");
+    expect(events.some((event) => event.type === "sync")).toBe(true);
+    expect(events.filter((event) => event.type === "update")).toHaveLength(3);
+  });
 });

@@ -40,8 +40,28 @@ export interface GnmiSubscribeOptions {
   paths: string[];
   mode?: "SAMPLE" | "ON_CHANGE" | "TARGET_DEFINED";
   sampleIntervalMs?: number;
+  heartbeatIntervalMs?: number;
+  suppressRedundant?: boolean;
+  updatesOnly?: boolean;
   encoding?: GnmiEncoding;
+  signal?: AbortSignal;
 }
+
+export type GnmiSubscribeEvent =
+  | {
+      type: "update";
+      path: string;
+      value: unknown;
+      timestamp: Date;
+    }
+  | {
+      type: "delete";
+      path: string;
+      timestamp: Date;
+    }
+  | {
+      type: "sync";
+    };
 
 export interface GnmiUpdate<TValue = unknown> {
   path: string;

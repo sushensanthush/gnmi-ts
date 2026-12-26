@@ -9,6 +9,8 @@ import type {
   GnmiGetOptions,
   GnmiGetResult,
   GnmiModel,
+  GnmiSubscribeEvent,
+  GnmiSubscribeOptions,
   GnmiUpdate,
 } from "./types.js";
 
@@ -58,6 +60,13 @@ interface ProtoGetResponse {
   notification?: ProtoNotification[];
 }
 
+interface ProtoSubscribeResponse {
+  response?: string;
+  update?: ProtoNotification;
+  sync_response?: boolean;
+  error?: { code?: number; message?: string };
+}
+
 type UnaryCallback<TResponse> = (error: grpc.ServiceError | null, response: TResponse) => void;
 
 interface RawGnmiClient extends grpc.Client {
@@ -73,6 +82,9 @@ interface RawGnmiClient extends grpc.Client {
     options: grpc.CallOptions,
     callback: UnaryCallback<ProtoGetResponse>,
   ): grpc.ClientUnaryCall;
+  Subscribe(
+    metadata: grpc.Metadata,
+  ): grpc.ClientDuplexStream<unknown, ProtoSubscribeResponse>;
 }
 
 function toBuffer(value: string | Buffer | undefined): Buffer | null {
@@ -257,6 +269,115 @@ export class GnmiClient {
     }
 
     return { updates, deletedPaths };
+  }
+
+  public async *subscribe(
+    options: GnmiSubscribeOptions,
+  ): AsyncIterable<GnmiSubscribeEvent> {
+    if (options.paths.length === 0) {
+      throw new GnmiConnectionError("Subscribe requires at least one path");
+    }
+    if (options.signal?.aborted === true) return;
+
+    const mode = options.mode ?? "SAMPLE";
+    const sampleIntervalMs = options.sampleIntervalMs ?? 5_000;
+    const request = {
+      subscribe: {
+        subscription: options.paths.map((path) => ({
+          path: toProtoPath(path),
+          mode,
+          sample_interval: String(BigInt(sampleIntervalMs) * 1_000_000n),
+          suppress_redundant: options.suppressRedundant ?? false,
+          heartbeat_interval:
+            options.heartbeatIntervalMs === undefined
+              ? "0"
+              : String(BigInt(options.heartbeatIntervalMs) * 1_000_000n),
+        })),
+        mode: "STREAM",
+        encoding: options.encoding ?? "JSON_IETF",
+        updates_only: options.updatesOnly ?? false,
+      },
+    };
+
+    const call = this.#client.Subscribe(this.#metadata);
+    const queue: GnmiSubscribeEvent[] = [];
+    let failure: Error | undefined;
+    let ended = false;
+    let wake: (() => void) | undefined;
+
+    const notify = (): void => {
+      wake?.();
+      wake = undefined;
+    };
+
+    const onAbort = (): void => {
+      call.cancel();
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+
+    call.on("data", (response: ProtoSubscribeResponse) => {
+      if (response.response === "sync_response" || response.sync_response === true) {
+        queue.push({ type: "sync" });
+      } else if (response.response === "error" && response.error !== undefined) {
+        failure = new GnmiConnectionError(
+          response.error.message ?? `gNMI subscribe error ${response.error.code ?? ""}`.trim(),
+        );
+      } else if (response.update !== undefined) {
+        const notification = response.update;
+        const timestamp = notificationTimestamp(notification);
+        for (const update of notification.update ?? []) {
+          queue.push({
+            type: "update",
+            path: joinPaths(notification.prefix, update.path),
+            value: decodeTypedValue(update.val),
+            timestamp,
+          });
+        }
+        for (const deleted of notification.delete ?? []) {
+          queue.push({
+            type: "delete",
+            path: joinPaths(notification.prefix, deleted),
+            timestamp,
+          });
+        }
+      }
+      notify();
+    });
+
+    call.on("error", (error: grpc.ServiceError) => {
+      if (options.signal?.aborted !== true && error.code !== grpc.status.CANCELLED) {
+        failure = new GnmiConnectionError(error.details || error.message, {
+          cause: error,
+        });
+      }
+      ended = true;
+      notify();
+    });
+
+    call.on("end", () => {
+      ended = true;
+      notify();
+    });
+
+    call.write(request);
+    call.end();
+
+    try {
+      while (true) {
+        while (queue.length > 0) {
+          const event = queue.shift();
+          if (event !== undefined) yield event;
+        }
+        if (failure !== undefined) throw failure;
+        if (ended || options.signal?.aborted) return;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+    } finally {
+      options.signal?.removeEventListener("abort", onAbort);
+      if (!ended) call.cancel();
+    }
   }
 
   public close(): void {
