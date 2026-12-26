@@ -9,6 +9,7 @@ export type {
   GnmiGetOptions,
   GnmiGetResult,
   GnmiModel,
+  GnmiReconnectOptions,
   GnmiSubscribeEvent,
   GnmiSubscribeOptions,
   GnmiTlsOptions,

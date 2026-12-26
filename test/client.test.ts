@@ -68,4 +68,41 @@ describe("GnmiClient with fake server", () => {
     expect(events.some((event) => event.type === "sync")).toBe(true);
     expect(events.filter((event) => event.type === "update")).toHaveLength(3);
   });
+
+  it("reconnects after the fake server ends the first subscription", async () => {
+    const reconnectServer = await createFakeGnmiServer({
+      disconnectFirstSubscriptionAfterUpdates: 2,
+    });
+    const reconnectClient = createGnmiClient({
+      address: reconnectServer.address,
+      insecure: true,
+      timeoutMs: 5_000,
+    });
+
+    try {
+      const events = [];
+      for await (const event of reconnectClient.subscribe({
+        paths: ["/interfaces/interface[name=eth0]/state/counters"],
+        mode: "SAMPLE",
+        sampleIntervalMs: 50,
+        encoding: "JSON_IETF",
+        reconnect: {
+          maxAttempts: 3,
+          initialDelayMs: 50,
+          maxDelayMs: 100,
+        },
+      })) {
+        events.push(event);
+        const syncs = events.filter((item) => item.type === "sync").length;
+        const updates = events.filter((item) => item.type === "update").length;
+        if (syncs >= 2 && updates >= 4) break;
+      }
+
+      expect(events.filter((event) => event.type === "sync")).toHaveLength(2);
+      expect(events.filter((event) => event.type === "update").length).toBeGreaterThanOrEqual(4);
+    } finally {
+      reconnectClient.close();
+      await reconnectServer.close();
+    }
+  });
 });

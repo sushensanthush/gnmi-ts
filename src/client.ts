@@ -274,6 +274,52 @@ export class GnmiClient {
   public async *subscribe(
     options: GnmiSubscribeOptions,
   ): AsyncIterable<GnmiSubscribeEvent> {
+    const reconnect =
+      options.reconnect === true
+        ? {}
+        : options.reconnect === false || options.reconnect === undefined
+          ? undefined
+          : options.reconnect;
+
+    if (reconnect === undefined) {
+      yield* this.#subscribeOnce(options);
+      return;
+    }
+
+    const maxAttempts = reconnect.maxAttempts ?? 5;
+    const initialDelayMs = reconnect.initialDelayMs ?? 1_000;
+    const maxDelayMs = reconnect.maxDelayMs ?? 30_000;
+    let attempt = 0;
+
+    while (true) {
+      try {
+        yield* this.#subscribeOnce(options);
+        if (options.signal?.aborted) return;
+        if (attempt >= maxAttempts) return;
+      } catch (error) {
+        if (options.signal?.aborted || attempt >= maxAttempts) throw error;
+      }
+
+      attempt += 1;
+      const delayMs = Math.min(maxDelayMs, initialDelayMs * 2 ** (attempt - 1));
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, delayMs);
+        options.signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      if (options.signal?.aborted) return;
+    }
+  }
+
+  async *#subscribeOnce(
+    options: GnmiSubscribeOptions,
+  ): AsyncIterable<GnmiSubscribeEvent> {
     if (options.paths.length === 0) {
       throw new GnmiConnectionError("Subscribe requires at least one path");
     }

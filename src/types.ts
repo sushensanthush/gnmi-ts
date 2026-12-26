@@ -36,6 +36,12 @@ export interface GnmiGetOptions {
   type?: "ALL" | "CONFIG" | "STATE" | "OPERATIONAL";
 }
 
+export interface GnmiReconnectOptions {
+  maxAttempts?: number;
+  initialDelayMs?: number;
+  maxDelayMs?: number;
+}
+
 export interface GnmiSubscribeOptions {
   paths: string[];
   mode?: "SAMPLE" | "ON_CHANGE" | "TARGET_DEFINED";
@@ -45,6 +51,7 @@ export interface GnmiSubscribeOptions {
   updatesOnly?: boolean;
   encoding?: GnmiEncoding;
   signal?: AbortSignal;
+  reconnect?: boolean | GnmiReconnectOptions;
 }
 
 export type GnmiSubscribeEvent =

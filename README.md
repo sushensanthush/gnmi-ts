@@ -1,5 +1,9 @@
 # gnmi-ts
 
+[![CI](https://github.com/sushensanthush/gnmi-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/sushensanthush/gnmi-ts/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/gnmi-ts.svg)](https://www.npmjs.com/package/gnmi-ts)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A modern TypeScript gNMI client for Node.js streaming network telemetry.
 
 > Status: early development. Capabilities, Get and Subscribe streaming work against the included fake gNMI server.
@@ -68,6 +72,19 @@ for await (const event of client.subscribe({
 
 Breaking out of the loop cancels the subscription. An `AbortSignal` can also be passed as `signal`.
 
+Reconnect with exponential backoff can be enabled for long-running collectors:
+
+```ts
+client.subscribe({
+  paths: ["/interfaces/interface[name=eth0]/state/counters"],
+  reconnect: {
+    maxAttempts: 10,
+    initialDelayMs: 1_000,
+    maxDelayMs: 30_000,
+  },
+});
+```
+
 ## Fake server demo
 
 The testing entry point includes a fake gNMI server, so the client can be tried without a router.
@@ -97,7 +114,7 @@ console.log(formatGnmiPath(path));
 - [x] Get RPC with JSON and JSON_IETF decoding
 - [x] Fake gNMI server for tests and demos
 - [x] Subscribe RPC with async iterator API
-- [ ] Reconnect with backoff
+- [x] Reconnect with exponential backoff
 - [ ] Set RPC after read-only support is stable
 
 ## Development

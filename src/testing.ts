@@ -6,7 +6,15 @@ export interface FakeGnmiServer {
   close(): Promise<void>;
 }
 
-export async function createFakeGnmiServer(): Promise<FakeGnmiServer> {
+export interface FakeGnmiServerOptions {
+  /** End only the first subscription after this many updates. Useful for reconnect tests. */
+  disconnectFirstSubscriptionAfterUpdates?: number;
+}
+
+export async function createFakeGnmiServer(
+  options: FakeGnmiServerOptions = {},
+): Promise<FakeGnmiServer> {
+  let subscriptionCount = 0;
   const server = new grpc.Server();
 
   server.addService(gnmiServiceDefinition, {
@@ -71,6 +79,8 @@ export async function createFakeGnmiServer(): Promise<FakeGnmiServer> {
         unknown
       >,
     ) => {
+      subscriptionCount += 1;
+      const thisSubscription = subscriptionCount;
       let timer: NodeJS.Timeout | undefined;
       let sequence = 0;
 
@@ -118,10 +128,32 @@ export async function createFakeGnmiServer(): Promise<FakeGnmiServer> {
           });
         };
 
-        sendUpdate();
-        call.write({ sync_response: true });
-        stop();
-        timer = setInterval(sendUpdate, sampleIntervalMs);
+        const sendAndMaybeDisconnect = (): void => {
+          sendUpdate();
+          if (
+            thisSubscription === 1 &&
+            options.disconnectFirstSubscriptionAfterUpdates !== undefined &&
+            sequence >= options.disconnectFirstSubscriptionAfterUpdates
+          ) {
+            stop();
+            call.end();
+          }
+        };
+
+        sendAndMaybeDisconnect();
+        if (timer === undefined && sequence < (options.disconnectFirstSubscriptionAfterUpdates ?? Infinity)) {
+          call.write({ sync_response: true });
+        } else if (thisSubscription !== 1 || options.disconnectFirstSubscriptionAfterUpdates === undefined) {
+          call.write({ sync_response: true });
+        }
+        if (
+          thisSubscription !== 1 ||
+          options.disconnectFirstSubscriptionAfterUpdates === undefined ||
+          sequence < options.disconnectFirstSubscriptionAfterUpdates
+        ) {
+          stop();
+          timer = setInterval(sendAndMaybeDisconnect, sampleIntervalMs);
+        }
       });
 
       call.on("cancelled", stop);
