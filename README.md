@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/sushensanthush/gnmi-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/sushensanthush/gnmi-ts/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/gnmi-ts.svg)](https://www.npmjs.com/package/gnmi-ts)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/sushensanthush/gnmi-ts/blob/main/LICENSE)
 
 A modern TypeScript gNMI client for Node.js streaming network telemetry.
 
@@ -130,4 +130,4 @@ npm run demo:subscribe
 
 ## Licence
 
-MIT
+[MIT](https://github.com/sushensanthush/gnmi-ts/blob/main/LICENSE)
