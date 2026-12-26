@@ -1,0 +1,57 @@
+{
+  "author": "Sushen Santhush",
+  "description": "A modern TypeScript gNMI client for Node.js streaming network telemetry",
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist",
+    "proto",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "gnmi",
+    "grpc",
+    "network-automation",
+    "streaming-telemetry",
+    "openconfig",
+    "yang",
+    "networking",
+    "telecom"
+  ],
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "name": "gnmi-ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "demo:fake": "tsx examples/fake-get.ts"
+  },
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "version": "0.1.0",
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1"
+  }
+}

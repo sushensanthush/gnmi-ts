@@ -1,0 +1,171 @@
+// Wire-compatible subset of the OpenConfig gNMI service definition.
+// Field numbers follow the gNMI specification so messages interoperate with
+// real targets. Extensions and Set are intentionally not implemented yet.
+syntax = "proto3";
+
+package gnmi;
+
+service gNMI {
+  rpc Capabilities(CapabilityRequest) returns (CapabilityResponse);
+  rpc Get(GetRequest) returns (GetResponse);
+  rpc Subscribe(stream SubscribeRequest) returns (stream SubscribeResponse);
+}
+
+enum Encoding {
+  JSON = 0;
+  BYTES = 1;
+  PROTO = 2;
+  ASCII = 3;
+  JSON_IETF = 4;
+}
+
+enum SubscriptionMode {
+  TARGET_DEFINED = 0;
+  ON_CHANGE = 1;
+  SAMPLE = 2;
+}
+
+message Path {
+  repeated string element = 1 [deprecated = true];
+  string origin = 2;
+  repeated PathElem elem = 3;
+  string target = 4;
+}
+
+message PathElem {
+  string name = 1;
+  map<string, string> key = 2;
+}
+
+message Decimal64 {
+  int64 digits = 1;
+  uint32 precision = 2;
+}
+
+message ScalarArray {
+  repeated TypedValue element = 1;
+}
+
+message TypedValue {
+  oneof value {
+    string string_val = 1;
+    int64 int_val = 2;
+    uint64 uint_val = 3;
+    bool bool_val = 4;
+    bytes bytes_val = 5;
+    float float_val = 6;
+    Decimal64 decimal_val = 7 [deprecated = true];
+    ScalarArray leaflist_val = 8;
+    bytes json_val = 10;
+    bytes json_ietf_val = 11;
+    string ascii_val = 12;
+    bytes proto_bytes = 13;
+    double double_val = 14;
+  }
+}
+
+message Update {
+  Path path = 1;
+  uint32 duplicates = 2;
+  TypedValue val = 3;
+}
+
+message Notification {
+  int64 timestamp = 1;
+  Path prefix = 2;
+  reserved 3;
+  repeated Update update = 4;
+  repeated Path delete = 5;
+  bool atomic = 6;
+}
+
+message ModelData {
+  string name = 1;
+  string organization = 2;
+  string version = 3;
+}
+
+message CapabilityRequest {
+}
+
+message CapabilityResponse {
+  repeated ModelData supported_models = 1;
+  repeated Encoding supported_encodings = 2;
+  string gnmi_version = 3;
+}
+
+message GetRequest {
+  Path prefix = 1;
+  repeated Path path = 2;
+
+  enum DataType {
+    ALL = 0;
+    CONFIG = 1;
+    STATE = 2;
+    OPERATIONAL = 3;
+  }
+
+  DataType type = 3;
+  Encoding encoding = 5;
+  repeated ModelData use_models = 6;
+}
+
+message GetResponse {
+  repeated Notification notification = 1;
+}
+
+message QOSMarking {
+  uint32 marking = 1;
+}
+
+message Subscription {
+  Path path = 1;
+  SubscriptionMode mode = 2;
+  uint64 sample_interval = 3;
+  bool suppress_redundant = 4;
+  uint64 heartbeat_interval = 5;
+}
+
+message SubscriptionList {
+  Path prefix = 1;
+  repeated Subscription subscription = 2;
+  bool use_aliases = 3;
+  QOSMarking qos = 4;
+
+  enum Mode {
+    STREAM = 0;
+    ONCE = 1;
+    POLL = 2;
+  }
+
+  Mode mode = 5;
+  bool allow_aggregation = 6;
+  repeated ModelData use_models = 7;
+  Encoding encoding = 8;
+  bool updates_only = 9;
+}
+
+message Poll {
+}
+
+message SubscribeRequest {
+  oneof request {
+    SubscriptionList subscribe = 1;
+    Poll poll = 3;
+  }
+  reserved 2, 4;
+}
+
+message Error {
+  uint32 code = 1;
+  string message = 2;
+}
+
+message SubscribeResponse {
+  oneof response {
+    Notification update = 1;
+    bool sync_response = 3;
+    Error error = 4 [deprecated = true];
+  }
+  reserved 2;
+}

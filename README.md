@@ -1,0 +1,93 @@
+# gnmi-ts
+
+A modern TypeScript gNMI client for Node.js streaming network telemetry.
+
+> Status: early development. Capabilities and Get work against the included fake gNMI server. Subscribe streaming is next.
+
+## Why
+
+gNMI is used to read configuration and operational state from network devices and subscribe to streaming telemetry. Mature clients are mainly available for Go and Python. gnmi-ts aims to bring a typed, modern API to Node.js dashboards, automation tools and telecom observability systems.
+
+## Install
+
+```bash
+npm install gnmi-ts
+```
+
+## Usage
+
+```ts
+import { createGnmiClient } from "gnmi-ts";
+
+const client = createGnmiClient({
+  address: "router.example.net:57400",
+  username: process.env.GNMI_USERNAME,
+  password: process.env.GNMI_PASSWORD,
+  tls: {
+    ca: process.env.GNMI_CA,
+  },
+});
+
+try {
+  const capabilities = await client.capabilities();
+  console.log(capabilities.version, capabilities.supportedEncodings);
+
+  const result = await client.get({
+    paths: ["/interfaces/interface[name=eth0]/state"],
+    type: "STATE",
+    encoding: "JSON_IETF",
+  });
+
+  console.log(result.updates[0]?.path);
+  console.log(result.updates[0]?.value);
+} finally {
+  client.close();
+}
+```
+
+TLS is used by default. Set `insecure: true` only for local labs and tests.
+
+## Fake server demo
+
+The testing entry point includes a fake gNMI server, so the client can be tried without a router.
+
+```bash
+npm run demo:fake
+```
+
+## Path parsing
+
+```ts
+import { formatGnmiPath, parseGnmiPath } from "gnmi-ts";
+
+const path = parseGnmiPath("/interfaces/interface[name=eth0]/state/counters");
+console.log(formatGnmiPath(path));
+// /interfaces/interface[name=eth0]/state/counters
+```
+
+## Roadmap
+
+- [x] Package scaffold
+- [x] gNMI path parser and formatter
+- [x] Wire-compatible gNMI protobuf subset
+- [x] TLS connection and username/password metadata
+- [x] Capabilities RPC
+- [x] Get RPC with JSON and JSON_IETF decoding
+- [x] Fake gNMI server for tests and demos
+- [ ] Subscribe RPC with async iterator API
+- [ ] Reconnect with backoff
+- [ ] Set RPC after read-only support is stable
+
+## Development
+
+```bash
+npm install
+npm test
+npm run typecheck
+npm run build
+npm run demo:fake
+```
+
+## Licence
+
+MIT

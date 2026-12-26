@@ -1,0 +1,51 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createGnmiClient, type GnmiClient } from "../src/index.js";
+import { createFakeGnmiServer, type FakeGnmiServer } from "../src/testing.js";
+
+describe("GnmiClient with fake server", () => {
+  let server: FakeGnmiServer;
+  let client: GnmiClient;
+
+  beforeAll(async () => {
+    server = await createFakeGnmiServer();
+    client = createGnmiClient({
+      address: server.address,
+      insecure: true,
+      username: "demo",
+      password: "demo",
+      timeoutMs: 5_000,
+    });
+  });
+
+  afterAll(async () => {
+    client.close();
+    await server.close();
+  });
+
+  it("reads capabilities", async () => {
+    const capabilities = await client.capabilities();
+
+    expect(capabilities.version).toBe("0.10.0");
+    expect(capabilities.supportedEncodings).toContain("JSON_IETF");
+    expect(capabilities.supportedModels[0]?.name).toBe("openconfig-interfaces");
+  });
+
+  it("gets and decodes JSON_IETF interface state", async () => {
+    const result = await client.get({
+      paths: ["/interfaces/interface[name=eth0]/state"],
+      type: "STATE",
+      encoding: "JSON_IETF",
+    });
+
+    expect(result.deletedPaths).toEqual([]);
+    expect(result.updates).toHaveLength(1);
+    expect(result.updates[0]?.path).toBe("/interfaces/interface[name=eth0]/state");
+    expect(result.updates[0]?.value).toMatchObject({
+      "openconfig-interfaces:state": {
+        name: "eth0",
+        oper_status: "UP",
+      },
+    });
+    expect(result.updates[0]?.timestamp).toBeInstanceOf(Date);
+  });
+});
